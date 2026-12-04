@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,6 +28,21 @@ class Settings(BaseSettings):
     rabbitmq_url: str = "amqp://mood:mood_local_only@127.0.0.1:5672/"
     rabbitmq_queue_limit: int = 20
     inference_delay_s: float = 1.0
+
+    # Агент подключается лениво: отсутствие ключа не мешает основному API.
+    llm_base_url: str = "https://ftii.llm.actcognitive.org/v1"
+    llm_model: str = "bonsai2-27b"
+    llm_api_key: SecretStr | None = None
+    agent_timeout_s: float = Field(default=90, gt=0, le=180)
+    agent_model_timeout_s: float = Field(default=25, gt=0, le=60)
+    agent_request_limit: int = Field(default=6, ge=1, le=10)
+    agent_tool_limit: int = Field(default=12, ge=1, le=20)
+    agent_token_limit: int = Field(default=24000, ge=1000, le=50000)
+    agent_requests_per_minute: int = Field(default=20, ge=1, le=20)
+    agent_max_concurrent_runs: int = Field(default=2, ge=1, le=2)
+    agent_history_turns: int = Field(default=6, ge=1, le=12)
+    agent_history_bytes: int = Field(default=32000, ge=1000, le=64000)
+    agent_context_bytes: int = Field(default=64000, ge=8000, le=128000)
 
     model_config = SettingsConfigDict(
         env_file=".env",

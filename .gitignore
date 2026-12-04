@@ -15,7 +15,11 @@ reports/model-v6/diagnostics/
 training/data/.venv/
 training/data/out/
 training/data/models/
+training/data/song_describer/
 *.parquet
 *.tar
 *.log
 mlflow.db
+
+# Отдельное окружение для проверки агента во время загрузки аудио
+.venv-agent/

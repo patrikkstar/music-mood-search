@@ -14,6 +14,12 @@ services:
       ENVIRONMENT: development
       LOG_LEVEL: INFO
       OTEL_SERVICE_NAME: music-api
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://ftii.llm.actcognitive.org/v1}
+      LLM_MODEL: ${LLM_MODEL:-bonsai2-27b}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      AGENT_TIMEOUT_S: ${AGENT_TIMEOUT_S:-90}
+      AGENT_REQUEST_LIMIT: ${AGENT_REQUEST_LIMIT:-6}
+      AGENT_TOOL_LIMIT: ${AGENT_TOOL_LIMIT:-12}
       DATABASE_URL: postgresql://postgres:postgres@db:5432/postgres
       MLFLOW_TRACKING_URI: http://mlflow:5000
       MODEL_NAME: music-tagger

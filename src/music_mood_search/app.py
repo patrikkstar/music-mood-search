@@ -10,7 +10,10 @@ from faststream.rabbit.opentelemetry import RabbitTelemetryMiddleware
 from faststream.rabbit.schemas import Channel
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
+from music_mood_search.api.agent import router as agent_router
+from music_mood_search.api.catalog import router as catalog_router
 from music_mood_search.api.health import router as health_router
+from music_mood_search.api.playlists import router as playlists_router
 from music_mood_search.api.process import router as process_router
 from music_mood_search.api.tasks import router as tasks_router
 from music_mood_search.config import get_settings
@@ -66,7 +69,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             logger.info("RabbitMQ publisher connected")
             yield
     finally:
-        await close_db_pool(application.state.db_pool)
+        try:
+            agent_service = getattr(application.state, "agent_service", None)
+            if agent_service is not None:
+                await agent_service.aclose()
+        finally:
+            await close_db_pool(application.state.db_pool)
         flush_telemetry()
 
         logger.info(
@@ -123,6 +131,9 @@ def create_app() -> FastAPI:
     application.include_router(health_router)
     application.include_router(process_router)
     application.include_router(tasks_router)
+    application.include_router(catalog_router)
+    application.include_router(playlists_router)
+    application.include_router(agent_router)
 
     FastAPIInstrumentor.instrument_app(
         application,
