@@ -53,15 +53,22 @@ class ModelService:
             raise ModelNotLoadedError("Model is not loaded")
         return self._info
 
-    def load(self) -> ModelInfo:
-        """Резолвит alias в версию и загружает именно эту версию."""
+    def load(self, version: str | None = None) -> ModelInfo:
+        """Загружает указанную версию или резолвит текущий alias.
+
+        Явная версия нужна для продолжения пакетной обработки после перезапуска:
+        смена champion не должна смешивать предсказания разных моделей.
+        """
         settings = self._settings
         mlflow.set_tracking_uri(settings.mlflow_tracking_uri)
         client = MlflowClient(tracking_uri=settings.mlflow_tracking_uri)
 
-        model_version = client.get_model_version_by_alias(
-            settings.model_name, settings.model_alias
-        )
+        if version is None:
+            model_version = client.get_model_version_by_alias(
+                settings.model_name, settings.model_alias
+            )
+        else:
+            model_version = client.get_model_version(settings.model_name, version)
         version_uri = f"models:/{settings.model_name}/{model_version.version}"
         model = load_pyfunc_model(version_uri)
 

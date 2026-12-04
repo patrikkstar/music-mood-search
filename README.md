@@ -1,22 +1,25 @@
 # Music Mood Search
 
-Асинхронный веб-сервис на FastAPI, разработанный в рамках курса MLOps.
+Сервис поиска музыкальных треков по настроению, жанру и инструментам,
+разработанный на FastAPI в рамках курса MLOps. ИИ-агент понимает запросы
+на естественном языке, ищет треки в каталоге и сохраняет подборки в плейлисты.
 
-В дальнейшем проект будет использоваться как основа для сервиса **Music Mood Search**: системы поиска музыкальных треков по текстовому описанию настроения, жанра и инструментов.
+Реализованы:
 
-На текущем этапе реализована инфраструктурная часть проекта:
-
-- асинхронное FastAPI-приложение;
-- подключение к PostgreSQL;
-- health-check эндпоинты;
+- каталог Song Describer с описаниями и тегами в PostgreSQL;
+- поиск по обязательным и желательным критериям с исключениями и ранжированием;
+- плейлисты с сохранением порядка треков;
+- ИИ-агент с инструментами поиска, изменения подборки и сохранения плейлистов;
+- классификация музыкальных тегов по эмбеддингам EffNet-Discogs;
+- MLflow для экспериментов и версионирования моделей;
+- асинхронная обработка задач через RabbitMQ;
+- Docker и Docker Compose;
+- CI/CD pipeline;
+- версионирование Docker-образов и публикация в GitHub Container Registry;
 - тестирование и измерение покрытия;
 - статический анализ и форматирование;
-- Docker и Docker Compose;
 - pre-commit hooks;
-- CI pipeline;
-- CD pipeline;
-- версионирование Docker-образов;
-- публикация образов в GitHub Container Registry;
+- health-check эндпоинты и наблюдаемость;
 - структурированное JSON-логирование.
 
 ## Быстрый старт
@@ -1045,3 +1048,116 @@ uv run --no-sync python -m pytest -q
 После изменений ДЗ №5 выполнен полный прогон: **64 passed, 1 warning** (предупреждение MLflow о типизации `predict`).
 
 Файлы наблюдаемости находятся в `observability/`, Python-инструментация — `src/music_mood_search/telemetry.py`; конфигурация Compose-профилей — `docker-compose.override.yml`.
+
+## Музыкальный каталог
+
+Каталог Song Describer хранится в PostgreSQL: 706 треков, 1106 описаний,
+ручная разметка и метаданные. CSV содержит описания, TSV — теги; категории
+настроения и назначения нормализуются через `training/tag_groups.json`.
+Названия треков и исполнители в исходных файлах отсутствуют.
+
+Скачайте `song_describer.csv` и `song_describer_14_04_23.mtg-jamendo.tsv`
+из [официального релиза](https://zenodo.org/records/10072001)
+в `training/data/song_describer/`. Аннотации: CC BY-SA 4.0,
+Ilaria Manco и соавторы, *The Song Describer Dataset* (2023).
+Лицензии аудио учитываются отдельно. Исходные данные исключены из git.
+
+Команды выполняются из корня проекта в WSL. В `.env` задайте `DATABASE_URL`
+для PostgreSQL приложения.
+
+```bash
+docker compose up -d db
+docker compose exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < migrations/002_catalog.sql
+uv sync --frozen --group dev
+uv run --no-sync python -m music_mood_search.catalog_import \
+    --captions training/data/song_describer/song_describer.csv \
+    --tags training/data/song_describer/song_describer_14_04_23.mtg-jamendo.tsv
+```
+
+## Поиск по тегам и плейлисты
+
+```bash
+docker compose exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < migrations/004_playlists.sql
+```
+
+| Endpoint | Назначение |
+|---|---|
+| `GET /api/v1/tracks` | Список готовых треков |
+| `GET /api/v1/tracks/{id}` | Карточка трека |
+| `GET /api/v1/tags` | Доступные теги |
+| `POST /api/v1/tracks/search` | Поиск и ранжирование |
+| `POST /api/v1/playlists` | Создание плейлиста |
+| `GET /api/v1/playlists` | Список плейлистов |
+| `GET /api/v1/playlists/{id}` | Плейлист с треками в сохранённом порядке |
+
+Поиск поддерживает `required` (обязательные теги), `preferred` (пожелания)
+и `exclude` (исключения). Ранжирование учитывает веса положительных критериев.
+Отсутствие тега не гарантирует отсутствие соответствующего звука.
+
+```json
+{
+  "criteria": [
+    {"category": "genre", "tag": "electronic", "mode": "required"},
+    {"category": "mood", "tag": "calm", "mode": "preferred", "weight": 2}
+  ],
+  "limit": 5
+}
+```
+
+По умолчанию используются теги из ручной разметки Song Describer. При передаче `model_uri`
+(например, `models:/music-tagger/6`) ML-теги выбранной версии дополняют
+категории без ручной разметки. Тот же параметр принимает словарь тегов.
+
+Плейлисты хранятся в той же PostgreSQL: `playlists` — название и описание,
+`playlist_tracks` — ссылки на треки и позиции. Запрос создания содержит
+`name`, необязательное `description` и упорядоченный список `track_ids`.
+Это общий демонстрационный каталог без аккаунтов.
+
+## Музыкальный агент
+
+Один агент на PydanticAI использует `bonsai2-27b` через учебный
+OpenAI-совместимый шлюз. 
+
+В `.env` задайте личный `LLM_API_KEY`,
+`LLM_BASE_URL` и `LLM_MODEL`.
+
+В [Swagger](http://localhost:8000/docs) отправьте `POST /api/v1/agent/chat`:
+
+```json
+{
+  "message": "Подбери три спокойных электронных трека"
+}
+```
+
+Для продолжения передавайте полученный `session_id`: например, «убери второй
+трек» или «поменяй треки местами». Для сохранения отправьте просьбу создать
+плейлист с тем же `session_id` и `allow_playlist_write: true`. Разрешение
+записи действует только на текущий запрос.
+
+Ответ содержит `answer`, `selection`, `created_playlist`, статистику `usage`
+и вызванные `tools`. История и подборка сохраняются в PostgreSQL. Повтор
+идентичного запроса с тем же `request_id` возвращает сохранённый ответ
+без повторной записи. При ошибке изменения запуска откатываются.
+
+На запуск установлены лимиты времени, токенов и вызовов инструментов.
+В одном процессе API допускаются два одновременных запуска и 20 обращений
+к модели в минуту. Логи содержат ID, имена инструментов, длительности и итог,
+без текста диалога и ключа.
+
+### Проверки агента
+
+Без реальной LLM, с временной схемой PostgreSQL:
+
+```bash
+CATALOG_TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:55432/postgres \
+OTEL_SDK_DISABLED=true uv run --no-sync pytest \
+    tests/test_agent_unit.py tests/test_agent_integration.py -q
+```
+
+Реальная проверка инструментов на тестовом каталоге включается явно:
+
+```bash
+RUN_AGENT_LIVE_TEST=1 \
+CATALOG_TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:55432/postgres \
+OTEL_SDK_DISABLED=true uv run --no-sync pytest tests/test_agent_live.py -q
+```

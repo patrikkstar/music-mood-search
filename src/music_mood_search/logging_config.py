@@ -71,6 +71,14 @@ class JsonFormatter(logging.Formatter):
             "sent",
             "rejected",
             "error",
+            "session_id",
+            "request_id",
+            "tool_name",
+            "outcome",
+            "requests",
+            "tool_calls",
+            "input_tokens",
+            "output_tokens",
         )
 
         for field in extra_fields:
@@ -117,3 +125,6 @@ def configure_logging(level: str | None = None) -> None:
 
     # HTTP health-check не должен засорять INFO-логи
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+    # HTTP-клиенты не должны печатать содержимое запросов к LLM.
+    for name in ("openai", "httpx", "httpx2", "httpcore", "pydantic_ai"):
+        logging.getLogger(name).setLevel(logging.WARNING)

@@ -184,10 +184,23 @@ class Embedder:
         )
         self.max_seconds = max_seconds
 
-    def __call__(self, path: Path) -> np.ndarray:
+    def __call__(
+        self, path: Path, *, expected_duration: float | None = None
+    ) -> np.ndarray:
         audio = self._loader_cls(
             filename=str(path), sampleRate=SAMPLE_RATE, resampleQuality=4
         )()
+        # При индексации каталога проверяем, что вместо полного трека
+        # не передали обрезку. Старые вызовы без expected_duration не меняются.
+        if expected_duration is not None:
+            actual_duration = len(audio) / SAMPLE_RATE
+            if abs(actual_duration - expected_duration) > max(
+                2.0, expected_duration * 0.01
+            ):
+                raise ValueError(
+                    f"Длительность аудио {actual_duration:.1f} с, "
+                    f"ожидалось {expected_duration:.1f} с: {path}"
+                )
         audio = center_crop(audio, self.max_seconds)
         emb = self.model(audio)
         return np.asarray(emb, dtype=np.float32).mean(axis=0)

@@ -20,6 +20,7 @@ dependencies = [
     "opentelemetry-instrumentation-fastapi>=0.66b2",
     "opentelemetry-sdk>=1.45.2",
     "pydantic-settings>=2.15.0",
+    "pydantic-ai-slim[openai]==2.68.0",
     "scikit-learn>=1.6",
     "torch>=2.6",
     "uvicorn[standard]>=0.53.0",
@@ -64,7 +65,7 @@ explicit = true
 [tool.ruff]
 target-version = "py312"
 line-length = 88
-extend-exclude = ["training/data/out", "training/data/.venv"]
+extend-exclude = ["training/data/out", "training/data/.venv", ".venv-agent"]
 
 [tool.ruff.lint]
 select = [

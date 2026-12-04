@@ -158,3 +158,20 @@ def test_load_without_metadata_has_no_embedding_contract(settings, fake_mlflow):
     info = service.load()
 
     assert info.embedding is None
+
+
+def test_load_explicit_version_does_not_resolve_alias(
+    settings, fake_mlflow, monkeypatch
+):
+    class PinnedClient(FakeClient):
+        def get_model_version(self, name, version):
+            assert (name, version) == ("music-tagger", "6")
+            return SimpleNamespace(version="6", run_id="run-6")
+
+        def get_model_version_by_alias(self, name, alias):
+            pytest.fail("При явной версии alias не используется")
+
+    monkeypatch.setattr(model_module, "MlflowClient", PinnedClient)
+    info = ModelService(settings).load(version="6")
+    assert info.version == "6"
+    assert fake_mlflow.loaded_uris == ["models:/music-tagger/6"]
